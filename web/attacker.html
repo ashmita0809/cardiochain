@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RF-INTERCEPT · implant telemetry toolkit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231B1717'/%3E%3Cpath d='M2 19h8l2-3 2 3h3l2-12 3 18 2-6h6' fill='none' stroke='%23FF6B57' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  /* The adversary's window is the carbon copy of the printout: the same type
+     and stamps, struck in reverse, so the panel never confuses the two. */
+  @font-face { font-family: 'Archivo'; src: url('fonts/archivo-var-latin.woff2') format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+  @font-face { font-family: 'JetBrains Mono'; src: url('fonts/jetbrainsmono-var-latin.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+  :root {
+    --carbon: #1B1717; --carbon-2: #241F1E; --rule: #3E3533; --rule-2: #574A47;
+    --txt: #F3E3DE; --dim: #B9A29C; --dim-2: #9A847F;
+    --red: #FF6B57; --red-fill: #C7301F; --amber: #F2B33D; --green: #6FD49B;
+    --font: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    --ease: cubic-bezier(.16, 1, .3, 1);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--carbon); color: var(--txt); font: 400 15px/1.5 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--red); color: var(--carbon); }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: var(--rule-2); border: 3px solid var(--carbon); border-radius: 6px; }
+  h1, h2, h3, p { margin: 0; }
+  h2 { font-size: 12.5px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  header.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 22px; background: var(--carbon); border-bottom: 1px solid var(--txt); }
+  .mark { display: flex; align-items: baseline; gap: 12px; }
+  .mark b { font-size: 20px; font-weight: 700; font-stretch: 78%; letter-spacing: .06em; color: var(--red); }
+  .mark span { font-size: 13px; color: var(--dim); }
+  .link { display: flex; align-items: center; gap: 9px; font-size: 13.5px; color: var(--dim); }
+  .led { width: 10px; height: 10px; border-radius: 50%; background: var(--rule-2); }
+  .led.on { background: var(--green); }
+  .led.off { background: var(--red); }
+  main { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 32px; padding: 18px 22px 40px; max-width: 1440px; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  section { border-top: 1px solid var(--txt); padding-top: 10px; margin-bottom: 26px; }
+  section > header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  section > header p { font-size: 13px; color: var(--dim); }
+  .target { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 10px 0 10px 12px; position: relative; }
+  .target:hover { background: var(--carbon-2); }
+  .target.sel { background: var(--carbon-2); }
+  .target.sel b { color: var(--red); }
+  .target .pick { float: right; font-family: var(--mono); font-size: 11.5px; font-weight: 700; letter-spacing: .05em; color: var(--red); margin-right: 10px; }
+  .target b { display: block; font-family: var(--mono); font-size: 13.5px; font-weight: 600; }
+  .target span { color: var(--dim); font-size: 13px; }
+  .target i { font-style: normal; color: var(--green); font-weight: 650; font-size: 12px; letter-spacing: .06em; margin-left: 6px; }
+  .feed { height: 300px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.75; }
+  .feed div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+  .feed .k { color: var(--dim-2); } .feed .ct { color: var(--dim-2); } .feed .acc { color: var(--green); } .feed .rej { color: var(--red); }
+  .note { font-size: 13.5px; color: var(--dim); line-height: 1.6; margin-top: 10px; }
+  .note b { color: var(--amber); font-weight: 600; }
+  .mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); border-top: 1px solid var(--rule); }
+  .mod { text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rule); border-left: 1px solid var(--rule); padding: 12px 14px 14px; min-height: 128px; display: flex; flex-direction: column; gap: 5px; }
+  .mod:hover { background: var(--carbon-2); } .mod:hover b { color: var(--red); }
+  .mod b { font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .mod span { font-size: 13px; color: var(--dim); line-height: 1.45; }
+  .mod em { font-style: normal; font-size: 12.5px; color: var(--amber); margin-top: auto; }
+  .bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding-top: 14px; }
+  .btn { height: 40px; padding: 0 18px; border-radius: 2px; border: 1px solid var(--red); background: var(--red-fill); color: #FFF4F0; font-weight: 650; }
+  .btn:hover { background: #A9271A; }
+  .btn:disabled { opacity: .5; cursor: progress; }
+  .tally { display: flex; gap: 28px; align-items: baseline; flex-wrap: wrap; padding: 4px 0 14px; }
+  .tally div { font-size: 14px; color: var(--dim); }
+  .tally b { font-size: 46px; font-weight: 560; font-stretch: 74%; color: var(--txt); margin-right: 8px; line-height: 1; }
+  .tally .blk b { color: var(--red); } .tally .win b { color: var(--txt); }
+  .card { border-top: 1px solid var(--rule); padding: 11px 0 12px; animation: in .25s var(--ease) both; }
+  .card h3 { font-size: 15px; font-weight: 600; }
+  .stamp { display: inline-block; margin-top: 5px; padding: 1px 7px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; background: var(--red-fill); color: #FFF4F0; border-radius: 2px; }
+  .card.win .stamp { background: var(--amber); color: var(--carbon); }
+  .card.idle .stamp { background: var(--rule-2); }
+  .card p { margin-top: 6px; font-size: 13.5px; color: var(--dim); line-height: 1.5; max-width: 80ch; }
+  .card .harm { color: var(--amber); }
+  @keyframes in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  .sim { background: #F2B33D; color: #1B1717; padding: 6px 22px; font-size: 13.5px; font-weight: 700; letter-spacing: .03em; text-align: center; }
+  .disclaimer { padding: 12px 22px 24px; color: var(--dim-2); font-size: 12.5px; border-top: 1px solid var(--rule); max-width: 1440px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="sim" id="simband" hidden>SIMULATION MODE · these targets are the modelled fleet on port 8001, not a person</div>
+<header class="top">
+  <div class="mark"><b>RF-INTERCEPT</b><span>implant telemetry toolkit · build 0.9 · adversary window</span></div>
+  <div class="link"><i class="led" id="led"></i><span id="linktxt">searching for a gateway…</span></div>
+</header>
+
+<main>
+  <div>
+    <section><header><h2>Targets on the channel</h2></header><div id="targets">
+      <p class="note" style="margin:0">No devices seen yet.</p></div></section>
+    <section><header><h2>Intercepted frames</h2><p id="fcount">0 captured</p></header><div class="feed" id="feed"></div>
+      <p class="note">Every frame is captured cleanly, and the payload stays <b>opaque</b>: AES-GCM-128 under a key from a signed ECDH exchange. The readable part (device id, counter, heartbeat summary) is readable by design and covered by the authentication tag.</p></section>
+  </div>
+
+  <div>
+    <section><header><h2>Attack modules</h2><p>Each one asks the channel for a mutation; this window holds no key.</p></header>
+      <div class="mods" id="mods"></div>
+      <div class="bar">
+        <button class="btn" id="campaign">Run the full campaign</button>
+        <span class="note" style="margin:0">13 modules, about 20 seconds, against the selected target</span>
+      </div>
+    </section>
+    <section><header><h2>Outcome</h2></header>
+      <div class="tally">
+        <div><b id="s-att">0</b>attempts</div>
+        <div class="blk"><b id="s-blk">0</b>refused by the gateway</div>
+        <div class="win"><b id="s-win">0</b>accepted</div>
+      </div>
+      <div id="verdicts"><p class="note" style="margin:0">Nothing attempted yet.</p></div>
+    </section>
+  </div>
+</main>
+<p class="disclaimer">Teaching tool for the CardioChain capstone. This window holds no key, no session and no device object: it can watch the link and ask for a mutation, which is what a radio adversary can do. It attacks the CardioChain demonstration and nothing else.</p>
+
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const MODULES = [
+    ['replay',    'Replay a captured frame',        'Re-send a frame recorded a moment ago, byte for byte.',            'Chart a stale reading as if it were now.'],
+    ['bitflip',   'Flip a ciphertext bit',          'Change one bit of the encrypted payload in flight.',                'Corrupt a value the clinician will act on.'],
+    ['ad',        'Rewrite the heartbeat summary',  'The freshness evidence is in the clear: edit it.',                  'Make a recording look like a live patient.'],
+    ['rogue',     'Impersonate with a cloned node', 'Transmit from hardware that was never enrolled.',                   'Write invented telemetry into the chart.'],
+    ['forge',     'Open a session without signing', 'Run the key exchange with no valid transcript signature.',          'Get a session, then send therapy commands.'],
+    ['rollback',  'Force a counter rollback',       'Make the packet counter restart below the accepted value.',         'Reuse a nonce and break the encryption.'],
+    ['nonce',     'Desynchronise the nonce',        'Send a nonce that does not match session id and counter.',          'Undermine nonce uniqueness.'],
+    ['stale',     'Freeze the signal source',       'Keep transmitting while the heartbeat evidence goes stale.',        'Hide deterioration behind a healthy loop.'],
+    ['evreplay',  'Re-use accepted physiology',     'Fresh counter, valid tag, recorded heartbeat evidence.',            'Keep a silent device looking alive.'],
+    ['downgrade', 'Strip encryption',               'Inject readable JSON with no valid tag.',                           'Report normal vitals, or therapy off.'],
+    ['schema',    'Inject an impossible value',     'Perfect cryptography, 900 bpm inside the payload.',                 'Trigger a false emergency, or mask a real one.'],
+    ['cmd',       'Command outside the envelope',   'Ask for 210 bpm pacing, or 9 U/hr of basal insulin.',               'Induce tachycardia, or severe hypoglycaemia.'],
+    ['unauth',    'Programme with no session',      'Issue a legal setting without authenticating at all.',              'Change therapy from any console on the network.']
+  ];
+
+  let targets = [], sel = null, connected = false, bc = null, frames = 0, running = false;
+  const stats = { att: 0, blk: 0, win: 0 };
+  // On its own site (serve.py's attacker port) this window reaches the live gateway only
+  // through the server relay. Opened as a popup from the simulation console, it uses the browser.
+  const SIM = location.port === '8001' || /[?&]mode=sim\b/.test(location.search);
+  const RELAY = !SIM;
+  const NO_GW = RELAY ? 'no gateway: open the live console at localhost:8000' : 'no gateway: open this window from the CardioChain security desk';
+
+  function send(msg) {
+    msg.src = 'cc-attacker';
+    if (RELAY) {
+      const body = JSON.stringify({ channel: 'live', to: 'gateway', msg });
+      if (msg.type === 'bye' && navigator.sendBeacon) navigator.sendBeacon('/relay/send', body);
+      else fetch('/relay/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch(() => {});
+      return;
+    }
+    try { if (window.opener && !window.opener.closed) window.opener.postMessage(msg, '*'); } catch (e) {}
+    try { if (bc) bc.postMessage(msg); } catch (e) {}
+  }
+  if (RELAY) {
+    const es = new EventSource('/relay/stream?role=attacker&channel=live');
+    es.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m && m.src === 'cc-gateway') handle(m); };
+    es.onopen = () => send({ type: 'hello' });
+  } else {
+    try { bc = new BroadcastChannel('cardiochain-link'); bc.onmessage = e => { if (e.data && e.data.src === 'cc-gateway') handle(e.data); }; } catch (e) {}
+    window.addEventListener('message', e => { if (e.data && e.data.src === 'cc-gateway') handle(e.data); });
+  }
+  window.addEventListener('beforeunload', () => send({ type: 'bye' }));
+
+  function setLink(state, text) { $('led').className = 'led ' + state; $('linktxt').textContent = text; }
+
+  function handle(m) {
+    if (m.type === 'targets') {
+      connected = true;
+      setLink('on', 'linked to gateway · ' + m.targets.length + ' device' + (m.targets.length === 1 ? '' : 's') + ' in range');
+      targets = m.targets;
+      if (!sel || !targets.some(t => t.id === sel)) sel = targets.length ? targets[0].id : null;
+      renderTargets();
+    } else if (m.type === 'sniff') feed(m);
+    else if (m.type === 'verdict') verdict(m);
+    else if (m.type === 'gateway-down') { connected = false; setLink('off', 'gateway window closed'); }
+    else if (m.type === 'gateway-up') send({ type: 'hello' });
+  }
+
+  function renderTargets() {
+    $('targets').innerHTML = targets.length ? targets.map(t =>
+      `<button class="target ${t.id === sel ? 'sel' : ''}" data-t="${esc(t.id)}">
+         ${t.id === sel ? '<span class="pick">TARGET</span>' : ''}<b>${esc(t.id)}${t.live ? '<i>LIVE</i>' : ''}</b><span>${esc(t.type)} · ${esc(t.patient)}</span></button>`).join('')
+      : '<p class="note" style="margin:0">No devices seen yet.</p>';
+  }
+
+  function feed(m) {
+    frames++; $('fcount').textContent = frames + ' captured';
+    const f = $('feed'), d = document.createElement('div');
+    d.innerHTML = `<span class="k">${new Date().toTimeString().slice(0, 8)}</span> ${esc(m.deviceId)}
+      <span class="k">ctr</span> ${esc(m.counter)} <span class="k">e</span> ${esc(m.evidence.beats)}b/${esc(m.evidence.meanRR)}s
+      <span class="k">len</span> ${esc(m.bytes)} <span class="${m.accepted ? 'acc' : 'rej'}">${m.accepted ? 'acc' : 'rej'}</span> <span class="ct">${esc(m.ct)}…</span>`;
+    f.insertBefore(d, f.firstChild);
+    while (f.childNodes.length > 80) f.removeChild(f.lastChild);
+  }
+
+  function verdict(m) {
+    const mod = MODULES.find(x => x[0] === m.id) || [m.id, m.id];
+    const box = $('verdicts');
+    if (box.firstChild && box.firstChild.tagName === 'P') box.innerHTML = '';
+    const c = document.createElement('div');
+    if (m.code === 'NO TRAFFIC') {
+      c.className = 'card idle';
+      c.innerHTML = `<h3>${esc(mod[1])} → ${esc(m.deviceId)}</h3><span class="stamp">no live telemetry</span><p>${esc(m.detail)}</p>`;
+    } else {
+      stats.att++; m.ok ? stats.win++ : stats.blk++;
+      $('s-att').textContent = stats.att; $('s-blk').textContent = stats.blk; $('s-win').textContent = stats.win;
+      c.className = 'card' + (m.ok ? ' win' : '');
+      c.innerHTML = `<h3>${esc(mod[1])} → ${esc(m.deviceId)}</h3>
+        <span class="stamp">${m.ok ? 'accepted by the gateway' : 'refused at ' + esc(m.stage) + ' · ' + esc(m.code)}</span>
+        <p>${esc(m.detail || '')}</p>
+        ${m.harm ? `<p class="harm">Prevented: ${esc(m.harm)}</p>` : ''}`;
+    }
+    box.insertBefore(c, box.firstChild);
+    while (box.childNodes.length > 14) box.removeChild(box.lastChild);
+  }
+
+  $('mods').innerHTML = MODULES.map(([id, name, how, effect]) =>
+    `<button class="mod" data-m="${id}"><b>${name}</b><span>${how}</span><em>Intended effect: ${effect}</em></button>`).join('');
+
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-t],[data-m],#campaign');
+    if (!t) return;
+    if (t.dataset.t) { sel = t.dataset.t; return renderTargets(); }
+    if (!connected) return setLink('off', NO_GW);
+    if (t.dataset.m) return send({ type: 'attack', id: t.dataset.m, deviceId: sel });
+    if (t.id === 'campaign' && !running) {
+      running = true; t.disabled = true;
+      let i = 0;
+      const next = () => {
+        if (i >= MODULES.length) { running = false; t.disabled = false; t.textContent = 'Run the full campaign'; return; }
+        t.textContent = `Module ${i + 1} of ${MODULES.length}…`;
+        send({ type: 'attack', id: MODULES[i][0], deviceId: sel });
+        i++; setTimeout(next, 1400);
+      };
+      next();
+    }
+  });
+
+  if (SIM) { $('simband').hidden = false; document.title = '[SIMULATION] ' + document.title; }
+  send({ type: 'hello' });
+  setTimeout(() => { if (!connected) setLink('off', NO_GW); }, 2500);
+  setInterval(() => { if (!connected) send({ type: 'hello' }); }, 4000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Tool leftovers, not part of the project
+graphify-out/
+.impeccable/
+.claude/
+
+# Arduino / Python build output
+build/
+__pycache__/
+*.pyc
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini

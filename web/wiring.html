@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CardioChain · wiring test</title>
+<meta name="description" content="Live check of the ESP32 to AD8232 wiring and the three electrode pads, read from the board once a second.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23FFF4F0'/%3E%3Cpath d='M2 19h8l2-3 2 3h3l2-12 3 18 2-6h6' fill='none' stroke='%231B1717' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/archivo-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="cc.css">
+<style>
+/* Wiring test: page-only additions to cc.css. Status colour follows the
+   console: green ink = proven working, red stamp = fault, amber = check,
+   dotted grey = not proven yet. Cable colours (red/yellow/green) are only
+   ever the pads' own colours, never a verdict. */
+.topbar nav a {
+  display: flex; align-items: center; padding: 0 14px; text-decoration: none;
+  font-size: 14.5px; font-weight: 550; color: var(--ink-2); white-space: nowrap;
+  border-bottom: 3px solid transparent; margin-bottom: -1px;
+}
+.topbar nav a:hover { color: var(--ink); }
+.topbar nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
+.ecgctl .state.wait i { background: var(--caution); }
+
+.verdict {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 32px; align-items: end;
+  border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); padding: 14px 0 16px;
+}
+.verdict .note { margin-top: 6px; }
+.verdict .tally { margin-top: 0; }
+@media (max-width: 760px) { .verdict { grid-template-columns: 1fr; } }
+
+.diagram { display: block; width: 100%; height: auto; margin-top: 4px; }
+.diagram text { font-family: var(--font); fill: var(--ink); }
+.diagram .mono { font-family: var(--mono); font-size: 12px; }
+.diagram .dim { fill: var(--ink-2); }
+.diagram .box { fill: var(--paper-2); stroke: var(--ink); stroke-width: 1.5; }
+.diagram .title { font-size: 21px; font-weight: 650; font-stretch: 85%; }
+.diagram .pinlabel { font-family: var(--mono); font-size: 13px; }
+.diagram .pin { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
+.diagram .wl { font-size: 12.5px; }
+.diagram .wl .n { font-weight: 650; }
+.diagram .ok-t { fill: var(--pass); font-weight: 600; }
+.diagram .bad-t { fill: var(--stamp); font-weight: 650; }
+.diagram .warn-t { fill: var(--caution); font-weight: 600; }
+.diagram .wait-t { fill: var(--ink-3); }
+.wire { fill: none; stroke-width: 4; stroke-linecap: round; transition: stroke .3s; }
+.wire.ok { stroke: var(--pass); }
+.wire.bad { stroke: var(--stamp); }
+.wire.warn { stroke: var(--caution); }
+.wire.wait { stroke: var(--ink-3); stroke-dasharray: 1 8; }
+.lead { fill: none; stroke-width: 3; stroke-linecap: round; }
+.lead.off { stroke-dasharray: 2 6; opacity: .55; }
+.ring { fill: none; stroke-width: 4; transition: stroke .3s; }
+.ring.ok { stroke: var(--pass); }
+.ring.bad { stroke: var(--stamp); }
+.ring.warn { stroke: var(--caution); }
+.ring.wait { stroke: var(--rule); stroke-dasharray: 3 4; }
+.padname { font-size: 15px; font-weight: 600; }
+.padstate { font-size: 13px; }
+.figure { fill: var(--paper-2); stroke: var(--ink-3); stroke-width: 1.5; }
+.figure-arm { stroke: var(--ink-3); stroke-width: 9; stroke-linecap: round; }
+.figure-arm-in { stroke: var(--paper-2); stroke-width: 6; stroke-linecap: round; }
+.diagram-wrap { overflow-x: auto; }
+.diagram-wrap svg { min-width: 760px; }
+
+.checks { border-top: 1px solid var(--rule); }
+.check { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.check b { font-weight: 600; }
+.check .k { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); margin-left: 6px; }
+.check .note { grid-column: 1 / -1; font-size: 13.5px; }
+.check .bar { grid-column: 1 / -1; margin-top: 4px; }
+.chip { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; box-shadow: 0 0 0 1px var(--ink-3); }
+
+.hist { display: grid; grid-template-columns: 168px minmax(0, 1fr) 132px; gap: 8px 14px; align-items: center; }
+.hist .lbl { font-size: 13.5px; font-weight: 600; }
+.hist .cnt { font-size: 13px; color: var(--ink-2); text-align: right; white-space: nowrap; }
+.cells { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); gap: 2px; height: 22px; }
+.cells i { background: var(--paper-2); }
+.cells i.ok { background: var(--pass); }
+.cells i.warn { background: var(--caution); }
+.cells i.bad { background: var(--stamp); }
+.cells i.quiet { background: var(--rule); }
+.hist .axis { grid-column: 2; display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3); margin-top: -4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -2px; }
+@media (max-width: 760px) {
+  .hist { grid-template-columns: 1fr; gap: 4px; }
+  .hist .cnt { text-align: left; margin-bottom: 8px; }
+  .hist .axis { grid-column: 1; }
+}
+.seg.small { margin-bottom: 0; }
+.seg.small button { padding: 5px 12px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 30 16" aria-hidden="true"><path d="M0 10h7l2-3 2 3h3l2-9 3 14 2-5h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    <b>CardioChain</b>
+  </div>
+  <nav aria-label="Pages">
+    <a href="./">Console</a>
+    <a href="wiring.html" aria-current="page">Wiring test</a>
+  </nav>
+  <div class="right"><div class="ecgctl" id="link"></div></div>
+</header>
+
+<main class="sheet">
+  <div class="pagehead">
+    <div>
+      <h1>Wiring test</h1>
+      <p>Live from the ESP32, checked once a second: the USB link, the five wires to the AD8232, the sensor itself, and the red, yellow and green pads. Nothing on this page is simulated. If the board stops sending, the page says so.</p>
+    </div>
+    <div class="actions" id="actions"></div>
+  </div>
+
+  <section class="verdict" aria-live="polite">
+    <div>
+      <p class="statement idle" id="headline">Connecting to the board</p>
+      <p class="note" id="headline-note">Looking for the CardioChain server and the ESP32 on USB.</p>
+    </div>
+    <div class="tally" id="tally"></div>
+  </section>
+
+  <section class="region">
+    <header><h2>Board, sensor and pads</h2><p id="diagram-cap">Wires turn green once the stream proves them</p></header>
+    <div class="diagram-wrap">
+      <svg class="diagram" viewBox="0 0 1000 360" role="img" aria-labelledby="diagram-title">
+        <title id="diagram-title">ESP32 wired to the AD8232, with the three electrode pads</title>
+
+        <!-- USB to the Mac -->
+        <path id="w-usb" class="wire wait" d="M0 200 H30"/>
+        <text x="2" y="190" class="mono dim">USB</text>
+
+        <!-- ESP32 -->
+        <rect class="box" x="30" y="30" width="180" height="315" rx="3"/>
+        <text x="46" y="60" class="title">ESP32</text>
+        <text x="46" y="80" class="mono dim" id="esp-port">DevKit</text>
+        <text x="46" y="332" class="wl" id="esp-t"><tspan class="wait-t">waiting</tspan></text>
+        <text x="194" y="134" text-anchor="end" class="pinlabel">GND</text>
+        <text x="194" y="174" text-anchor="end" class="pinlabel">G25</text>
+        <text x="194" y="214" text-anchor="end" class="pinlabel">G34</text>
+        <text x="194" y="254" text-anchor="end" class="pinlabel">G33</text>
+        <text x="194" y="294" text-anchor="end" class="pinlabel">G32</text>
+
+        <!-- the five wires -->
+        <path id="w-gnd" class="wire wait" d="M210 130 H380"/>
+        <path id="w-v33" class="wire wait" d="M210 170 H380"/>
+        <path id="w-out" class="wire wait" d="M210 210 H380"/>
+        <path id="w-lon" class="wire wait" d="M210 250 H380"/>
+        <path id="w-lop" class="wire wait" d="M210 290 H380"/>
+        <text x="222" y="122" class="wl" id="wl-gnd"></text>
+        <text x="222" y="162" class="wl" id="wl-v33"></text>
+        <text x="222" y="202" class="wl" id="wl-out"></text>
+        <text x="222" y="242" class="wl" id="wl-lon"></text>
+        <text x="222" y="282" class="wl" id="wl-lop"></text>
+        <circle class="pin" cx="210" cy="130" r="5"/><circle class="pin" cx="380" cy="130" r="5"/>
+        <circle class="pin" cx="210" cy="170" r="5"/><circle class="pin" cx="380" cy="170" r="5"/>
+        <circle class="pin" cx="210" cy="210" r="5"/><circle class="pin" cx="380" cy="210" r="5"/>
+        <circle class="pin" cx="210" cy="250" r="5"/><circle class="pin" cx="380" cy="250" r="5"/>
+        <circle class="pin" cx="210" cy="290" r="5"/><circle class="pin" cx="380" cy="290" r="5"/>
+
+        <!-- AD8232 -->
+        <rect class="box" x="380" y="30" width="200" height="315" rx="3"/>
+        <text x="564" y="60" text-anchor="end" class="title">AD8232</text>
+        <text x="564" y="80" text-anchor="end" class="wl" id="mod-pwr"><tspan class="wait-t">power unknown</tspan></text>
+        <text x="564" y="98" text-anchor="end" class="wl" id="mod-amp"></text>
+        <text x="394" y="134" class="pinlabel">GND</text>
+        <text x="394" y="174" class="pinlabel">3.3V</text>
+        <text x="394" y="214" class="pinlabel">OUTPUT</text>
+        <text x="394" y="254" class="pinlabel">LO−</text>
+        <text x="394" y="294" class="pinlabel">LO+</text>
+        <text x="394" y="330" class="pinlabel dim">SDN · not connected</text>
+        <rect x="580" y="186" width="16" height="28" fill="var(--ink)"/>
+        <text x="564" y="232" text-anchor="end" class="mono dim">jack</text>
+
+        <!-- electrode leads and pads -->
+        <path id="l-red" class="lead" stroke="#D2372C" d="M596 200 C632 200 632 120 662 120"/>
+        <path id="l-yellow" class="lead" stroke="#D9A400" d="M596 200 H662"/>
+        <path id="l-green" class="lead" stroke="#23934A" d="M596 200 C632 200 632 280 662 280"/>
+        <circle cx="680" cy="120" r="13" fill="#D2372C"/><circle id="r-red" class="ring wait" cx="680" cy="120" r="19"/>
+        <circle cx="680" cy="200" r="13" fill="#E9B400"/><circle id="r-yellow" class="ring wait" cx="680" cy="200" r="19"/>
+        <circle cx="680" cy="280" r="13" fill="#23934A"/><circle id="r-green" class="ring wait" cx="680" cy="280" r="19"/>
+        <text x="710" y="116" class="padname">Red · right arm</text>
+        <text x="710" y="135" class="padstate" id="t-red"><tspan class="wait-t">waiting</tspan></text>
+        <text x="710" y="196" class="padname">Yellow · left arm</text>
+        <text x="710" y="215" class="padstate" id="t-yellow"><tspan class="wait-t">waiting</tspan></text>
+        <text x="710" y="276" class="padname">Green · right forearm</text>
+        <text x="710" y="295" class="padstate" id="t-green"><tspan class="wait-t">waiting</tspan></text>
+
+        <!-- where the pads go: you, facing the screen -->
+        <g aria-hidden="true">
+          <circle class="figure" cx="945" cy="92" r="13"/>
+          <line class="figure-arm" x1="928" y1="116" x2="908" y2="214"/><line class="figure-arm-in" x1="928" y1="116" x2="908" y2="214"/>
+          <line class="figure-arm" x1="962" y1="116" x2="982" y2="214"/><line class="figure-arm-in" x1="962" y1="116" x2="982" y2="214"/>
+          <rect class="figure" x="928" y="108" width="34" height="100" rx="6"/>
+          <line class="figure-arm" x1="938" y1="208" x2="934" y2="300"/><line class="figure-arm-in" x1="938" y1="208" x2="934" y2="300"/>
+          <line class="figure-arm" x1="952" y1="208" x2="956" y2="300"/><line class="figure-arm-in" x1="952" y1="208" x2="956" y2="300"/>
+          <circle cx="911" cy="198" r="5" fill="#D2372C"/>
+          <circle cx="917" cy="168" r="5" fill="#23934A"/>
+          <circle cx="979" cy="198" r="5" fill="#E9B400"/>
+          <text x="896" y="236" class="mono dim">your R</text>
+          <text x="996" y="236" text-anchor="end" class="mono dim">your L</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <div class="cols three">
+    <section class="region"><header><h2>Wires</h2><p>AD8232 → ESP32</p></header><div class="checks" id="wires"></div></section>
+    <section class="region"><header><h2>AD8232 sensor</h2></header><div id="module"></div></section>
+    <section class="region"><header><h2>Pads</h2><p>Contact, last second</p></header><div class="checks" id="pads"></div></section>
+  </div>
+
+  <section class="region">
+    <header><h2>Last 60 seconds</h2><p>One mark per second, newest on the right. Any red or amber mark in a green row is a flicker.</p></header>
+    <div class="hist" id="history"></div>
+    <div class="legend">
+      <span><i style="background:var(--pass)"></i>on / working</span>
+      <span><i style="background:var(--caution)"></i>weak, hum or clipping</span>
+      <span><i style="background:var(--stamp)"></i>off / fault</span>
+      <span><i style="background:var(--rule)"></i>pads off, sensor idle (normal)</span>
+      <span><i style="background:var(--paper-2);box-shadow:0 0 0 1px var(--rule)"></i>no data</span>
+    </div>
+  </section>
+
+  <section class="region">
+    <header>
+      <h2>Signal from OUTPUT (G34)</h2>
+      <div class="seg small" role="group" aria-label="Trace view">
+        <button id="v-raw" class="on" aria-pressed="true">Raw ADC</button>
+        <button id="v-clean" aria-pressed="false">Hum removed</button>
+      </div>
+    </header>
+    <div class="strip"><canvas id="trace" aria-label="Live ECG trace, last 6 seconds"></canvas>
+      <div class="cap"><span id="trace-l"></span><span id="trace-r"></span></div>
+    </div>
+  </section>
+</main>
+<div id="toasts" aria-live="polite"></div>
+<script src="wiring.js"></script>
+</body>
+</html>
